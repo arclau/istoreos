@@ -203,6 +203,18 @@ define Device/friendlyarm_nanopi-r76s
 endef
 TARGET_DEVICES += friendlyarm_nanopi-r76s
 
+define Device/newbeepi_a7
+  $(Device/rk3576)
+  DEVICE_VENDOR := NewBeePi
+  DEVICE_MODEL := A7
+  UBOOT_DEVICE_NAME := generic-rk3576
+  DEVICE_DTS_DIR := ../dts
+  DEVICE_DTS := rk3576/rk3576-newbeepi-a7
+  KERNEL = kernel-bin | lzma | fit lzma $$(KDIR)/image-rk3576-newbeepi-a7.dtb
+  DEVICE_PACKAGES := kmod-r8169 kmod-aic8800s kmod-drm-rockchip wpad-basic-mbedtls
+endef
+TARGET_DEVICES += newbeepi_a7
+
 define Device/hinlink_h28k
   $(Device/rk3528)
   DEVICE_VENDOR := HINLINK
