@@ -1,0 +1,98 @@
+/* G6 — 媒体协处理器  6.1→6.12 迁移
+ *
+ * 事实基线（已 grep 核对）：
+ *  - 6.1 源：rk3576-newbeepi-a7.dts:537-618，仅 gpu 设 mali-supply、
+ *    rknpu 设 rknpu-supply，其余 17 个节点只置 status="okay"。
+ *  - 6.12 基座 rk3576.dtsi 仅定义 gpu(@27800000)，其余媒体 label 都不在基座。
+ *  - rk3576-vpu.dtsi:3-279 定义 iep/iep_mmu/jpegd/jpege/jpeg_mmu/mpp_srv/
+ *    rga2_core0/core1(_mmu)/rkvenc_ccu/rkvenc0/1(_mmu)/rkvdec(_mmu)，
+ *    并在 299-353 已统一 status="okay"（本文件这 17 项与之一致 → 幂等冗余）。
+ *  - rk3576-npu.dtsi:6/242 定义 rknpu/rknpu_mmu。
+ *  - rk3576-ip-rk806.dtsi:1-13 已对 gpu/rknpu/rknpu_mmu 置 supply + status="okay"。
+ *
+ * 处置：gpu/rknpu/rknpu_mmu 完全由 rk3576-ip-rk806.dtsi 覆盖，此处刻意不重复；
+ *       其余 17 个按 6.1 对齐（自身无 supply）。
+ */
+
+&iep {
+	status = "okay";
+};
+
+&iep_mmu {
+	status = "okay";
+};
+
+&jpegd {
+	status = "okay";
+};
+
+&jpege {
+	status = "okay";
+};
+
+&jpeg_mmu {
+	status = "okay";
+};
+
+&mpp_srv {
+	status = "okay";
+};
+
+&rga2_core0 {
+	status = "okay";
+};
+
+&rga2_core0_mmu {
+	status = "okay";
+};
+
+&rga2_core1 {
+	status = "okay";
+};
+
+&rga2_core1_mmu {
+	status = "okay";
+};
+
+&rkvenc_ccu {
+	status = "okay";
+};
+
+&rkvenc0 {
+	status = "okay";
+};
+
+&rkvenc0_mmu {
+	status = "okay";
+};
+
+&rkvenc1 {
+	status = "okay";
+};
+
+&rkvenc1_mmu {
+	status = "okay";
+};
+
+&rkvdec {
+	status = "okay";
+};
+
+&rkvdec_mmu {
+	status = "okay";
+};
+
+/*
+ * NOTES:
+ * - 由 overlay 已覆盖、本文件未重复：gpu / rknpu / rknpu_mmu
+ *   （rk3576-ip-rk806.dtsi:1-13 已设 mali-supply=<&vdd_gpu_s0>、
+ *     rknpu-supply=<&vdd_npu_s0> 且 status="okay"，与 6.1:537-539/582-589 一致）。
+ * - 冗余说明：本文件 17 项 status 与 rk3576-vpu.dtsi:299-353 同值（okay），
+ *   属性幂等、无冲突；保留以保证 G6 片段自洽。若需极简，可整段删除，
+ *   媒体节点仍由 rk3576-ip.dtsi→rk3576-vpu.dtsi 启用。
+ * - 依赖：本片段引用的 iep/jpegd/rga2/rkvdec/rkvenc 等 label
+ *   均由 rk3576-vpu.dtsi 定义，故最终 dts 必须引入 rk3576-ip.dtsi。
+ * - 丢弃项：无（G6 全部 20 个 label 在 6.12 基座/overlay 均存在）。
+ * - 未验证：RK3576_VPU/NPU 驱动实际 probe 结果需上机 dmesg 确认；
+ *   vdd_gpu_s0 / vdd_npu_s0 由 rk3576-rk806.dtsi 提供，本片段未定义。
+ */

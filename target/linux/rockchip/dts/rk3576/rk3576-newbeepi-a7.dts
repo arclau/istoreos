@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Rockchip RK3576 NewBeePi A7 board
+ *
+ * 6.1 (vendor) -> 6.12 forward port.
+ * Migration source (read-only): ref/dts-6.1-newbeepi-a7/rk3576-newbeepi-a7.dts
+ * Target base: iStoreOS rockchip 6.12 (KERNEL_PATCHVER:=6.12), RK3576 SoC base
+ *              brought in by patches-6.12/050-*, PMIC by rk3576-rk806.dtsi.
+ *
+ * 节点迁移由多路并行完成，按子系统拆到 p1..p6 片段：
+ *   p1 电源/机箱  p2 存储  p3 以太网
+ *   p4 USB/PCIe   p5 显示/热/杂项  p6 媒体协处理器
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pwm/pwm.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+#include <dt-bindings/leds/common.h>
+#include <dt-bindings/thermal/thermal.h>
+#include <dt-bindings/soc/rockchip,vop2.h>
+
+/* 6.12 SoC 基座 + iStoreOS RK3576 overlays */
+#include <rockchip/rk3576.dtsi>
+#include "rk3576-rk806.dtsi"
+#include "rk3576-patch.dtsi"
+#include "rk3576-ip.dtsi"
+#include "rk3576-ip-rk806.dtsi"
+
+/* 板级节点迁移片段（6.1 -> 6.12） */
+#include "rk3576-newbeepi-a7-p1-power.dtsi"
+#include "rk3576-newbeepi-a7-p2-storage.dtsi"
+#include "rk3576-newbeepi-a7-p3-ethernet.dtsi"
+#include "rk3576-newbeepi-a7-p4-usb-pcie.dtsi"
+#include "rk3576-newbeepi-a7-p5-display.dtsi"
+#include "rk3576-newbeepi-a7-p6-media.dtsi"
+#include "rk3576-newbeepi-a7-p7-pwm-fan.dtsi"

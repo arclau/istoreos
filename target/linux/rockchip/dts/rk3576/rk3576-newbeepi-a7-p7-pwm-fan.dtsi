@@ -1,0 +1,73 @@
+/* G7 — PWM 风扇 (RK3576 PWM v4)  6.1 → 6.12 迁移
+ *
+ * 前置：960-pwm-rockchip-add-rk3576-v4.patch（驱动 v4 支持）
+ *       961-arm64-dts-rockchip-add-rk3576-pwm-nodes.patch（SoC PWM 节点）
+ *       目标 config 开启 CONFIG_SENSORS_PWM_FAN
+ *
+ * 源（只读）: ref/dts-6.1-newbeepi-a7/rk3576-newbeepi-a7.dts
+ *   fan0        : 26-31  (cooling-levels / pwms)
+ *   &pwm2_8ch_3 : 755-758 (pinctrl pwm2m1_ch3)
+ *   温控 trip   : 760-785 (threshold 40C / target 60C + fan cooling-map)
+ *
+ * 说明：
+ *  - 6.12 的 PWM IP 为 v4，寄存器布局与 v1..v3 不同，需 960 补丁。
+ *  - PWM 控制脚 = pwm2m1_ch3 = <4 RK_PC7 func14>（pinctrl 6.12:2846）。
+ *  - #pwm-cells=<3>：<&pwm 0 period_ns flags>，period 沿用 6.1 的 60000ns。
+ *  - 6.1 的 threshold/target 是 vendor rk3576.dtsi 里的独立 trip；
+ *    这里在 6.12 的 littlecore_thermal 下新增同名语义 trip 并挂 fan cooling-map，
+ *    sustainable-power 已由 p5 设置，此处不重复。
+ */
+
+/ {
+	fan0: pwm-fan {
+		compatible = "pwm-fan";
+		#cooling-cells = <2>;
+		cooling-levels = <0 64 128 192 255>;
+		pwms = <&pwm2_8ch_3 0 60000 0>;
+	};
+};
+
+&pwm2_8ch_3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm2m1_ch3>;
+	status = "okay";
+};
+
+&littlecore_thermal {
+	trips {
+		fan_threshold: fan-threshold {
+			temperature = <40000>;	/* 40C：起转低速 */
+			hysteresis = <2000>;
+			type = "active";
+		};
+
+		fan_target: fan-target {
+			temperature = <60000>;	/* 60C：升到高档 */
+			hysteresis = <2000>;
+			type = "active";
+		};
+	};
+
+	cooling-maps {
+		map_fan_low {
+			trip = <&fan_threshold>;
+			cooling-device = <&fan0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+			contribution = <8192>;
+		};
+
+		map_fan_high {
+			trip = <&fan_target>;
+			cooling-device = <&fan0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+			contribution = <8192>;
+		};
+	};
+};
+
+/*
+ * NOTES:
+ * - 依赖 960/961 补丁与 CONFIG_SENSORS_PWM_FAN；缺失时 pwm2_8ch_3 label 或
+ *   pwm-fan 驱动会缺失（dtc 会报未定义 label / 运行时 -ENODEV）。
+ * - 未验证：上机 PWM 占空比随温度变化、风扇起转阈值/极性需实测；
+ *   pwm2m1_ch3 的驱动强度/pull 沿用 6.12 pinctrl 基座定义。
+ * - 若硬件风扇为低有效使能，需在 pwms 第 3 cell 用 PWM_POLARITY_INVERTED。
+ */

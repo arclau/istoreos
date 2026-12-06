@@ -1,0 +1,293 @@
+/* G1 — 电源/机箱  6.1 → 6.12 迁移
+ *
+ * 来源（只读）: ref/dts-6.1-newbeepi-a7/rk3576-newbeepi-a7.dts
+ * 已确认依据:
+ *  - 板级 regulator-fixed 原值(电压/GPIO/vin): 6.1 dts:120-263
+ *  - vcc5v0_sys_s5 / vcc_2v0_pldo_s3 / vcc_1v1_nldo_s3 是 RK806 依赖:
+ *      istoreos/target/linux/rockchip/dts/rk3576/rk3576-rk806.dtsi:34-48
+ *  - 6.12 fixed-regulator 写法(regulator-* 节点名、gpios):
+ *      rk3576-rock-4d.dts:71-232、rk3576-nanopi-r76s.dts:97-198
+ *  - firmware 基座节点已存在于 rk3576.dtsi:408（无 label，按节点名合并）
+ *  - sys_grf: rk3576.dtsi:841；gpio0..4: rk3576.dtsi:446-494
+ *  - ramoops 绑定: linux-6.12.112/.../reserved-memory/ramoops.yaml:44-59,113-121
+ *  - optee 绑定: linux-6.12.112/.../arm/firmware/linaro,optee-tz.yaml:44-46
+ *  - aliases 惯例: rk3576-nanopi-r76s.dts:22-31
+ * 未验证:
+ *  - 6.1 源无 aliases 节点，本片段按 6.12 参考板补 mmc/led 别名（板的实际编号未上机验证）
+ *  - wireless_bluetooth/wireless_wlan/fiq_debugger 的 compatible 为 Rockchip vendor 驱动，
+ *    在 6.12 参考树与 iStoreOS patches/files 中未检索到对应驱动/绑定（见 NOTES）
+ */
+
+/ {
+	model = "Rockchip RK3576 NewBeePi A7 Board";
+	compatible = "rockchip,rk3576-newbeepi-a7", "rockchip,rk3576";
+
+	/* 调试串口：uart0(m0) = serial0，1500000n8（与 6.1 fiq-debugger 同口同波特率） */
+	chosen {
+		stdout-path = "serial0:1500000n8";
+	};
+
+	aliases {
+		mmc0 = &sdhci;
+		mmc1 = &sdmmc;
+		mmc2 = &sdio;
+
+		/* 固定网口编号（同 DShanPI A1），保证 lan/wan 映射稳定 */
+		ethernet0 = &gmac0;
+		ethernet1 = &gmac1;
+
+		led-boot = &io_led;
+		led-failsafe = &io_led;
+		led-running = &io_led;
+		led-upgrade = &io_led;
+	};
+
+	firmware {
+		optee: optee {
+			compatible = "linaro,optee-tz";
+			method = "smc";
+		};
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		ramoops: ramoops@40110000 {
+			compatible = "ramoops";
+			/* 0x40110000 to 0x401f0000 is for ramoops */
+			reg = <0x0 0x40110000 0x0 0xe0000>;
+			console-size = <0x80000>;
+			pmsg-size = <0x30000>;
+			ftrace-size = <0x00000>;
+			record-size = <0x14000>;
+		};
+	};
+
+	sdio_pwrseq: sdio-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_poweren_gpio>;
+
+		/*
+		 * On the module itself this is one of these (depending
+		 * on the actual card populated):
+		 * - SDIO_RESET_L_WL_REG_ON
+		 * - PDN (power down when low)
+		 */
+		post-power-on-delay-ms = <200>;
+		reset-gpios = <&gpio4 RK_PB0 GPIO_ACTIVE_LOW>;
+		status = "okay";
+	};
+
+	wireless_bluetooth: wireless-bluetooth {
+		compatible = "bluetooth-platdata";
+		uart_rts_gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default", "rts_gpio";
+		pinctrl-0 = <&uart7m0_rtsn>;
+		pinctrl-1 = <&uart7_gpios>;
+		BT,reset_gpio    = <&gpio4 RK_PB2 GPIO_ACTIVE_HIGH>;
+		BT,wake_gpio     = <&gpio4 RK_PB3 GPIO_ACTIVE_HIGH>;
+		BT,wake_host_irq = <&gpio4 RK_PB1 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+
+	wireless_wlan: wireless-wlan {
+		compatible = "wlan-platdata";
+		rockchip,grf = <&sys_grf>;
+		wifi_chip_type = "aic8800";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_host_wake_irq>;
+		WIFI,poweren_gpio = <&gpio4 RK_PB0 GPIO_ACTIVE_HIGH>;
+		WIFI,host_wake_irq = <&gpio2 RK_PD6 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+
+	vcc_1v8_s0: regulator-vcc-1v8-s0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_1v8_s0";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		vin-supply = <&vcc_1v8_s3>;
+	};
+
+	vcc_3v3_s0: regulator-vcc-3v3-s0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3_s0";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&vcc_3v3_s3>;
+	};
+
+	vcc_ufs_s0: regulator-vcc-ufs-s0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_ufs_s0";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&vcc5v0_sys_s5>;
+	};
+
+	vcc1v8_ufs_vccq2_s0: regulator-vcc1v8-ufs-vccq2-s0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc1v8_ufs_vccq2_s0";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		vin-supply = <&vcc_1v8_s0>;
+	};
+
+	vcc1v2_ufs_vccq_s0: regulator-vcc1v2-ufs-vccq-s0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc1v2_ufs_vccq_s0";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		vin-supply = <&vcc5v0_sys_s5>;
+	};
+
+	/*
+	 * pcie0 与 pcie1 各自一个 BUCK,但使能脚共用同一个 GPIO4_A1(高有效),
+	 * gpiolib 同一 GPIO 不能被 request 两次,故只建一个 regulator,
+	 * 两个 PCIE 控制器都引用它(引用计数)。
+	 * TF 卡供电也挂在这条 BUCK 输出上,所以必须 boot-on + always-on,
+	 * 由 regulator 核心开机拉高 EN 并保持,避免无 M2 时 PCIe 驱动不使能
+	 * 导致 TF 卡无电。
+	 */
+	vcc3v3_pcie: regulator-vcc3v3-pcie {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_pcie";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		enable-active-high;
+		gpios = <&gpio4 RK_PA1 GPIO_ACTIVE_HIGH>;
+		vin-supply = <&vcc5v0_sys_s5>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pcie_3v3_en>;
+	};
+
+	vcc5v0_host: regulator-vcc5v0-host {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v0_host";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		enable-active-high;
+		gpios = <&gpio1 RK_PC1 GPIO_ACTIVE_HIGH>;
+		vin-supply = <&vcc5v0_device>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&usb_otg0_pwren>;
+	};
+
+	vcc5v_dcin: regulator-vcc5v-dcin {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v_dcin";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+	};
+
+	/* 6.1 的 vcc_sys，按简报改用 label vcc5v0_sys_s5（rk806 依赖此 label） */
+	vcc5v0_sys_s5: regulator-vcc5v0-sys-s5 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_sys";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		vin-supply = <&vcc5v_dcin>;
+	};
+
+	vcc5v0_device: regulator-vcc5v0-device {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v0_device";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		vin-supply = <&vcc5v_dcin>;
+	};
+
+	vcc_2v0_pldo_s3: regulator-vcc-2v0-pldo-s3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_2v0_pldo_s3";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <2000000>;
+		regulator-max-microvolt = <2000000>;
+		vin-supply = <&vcc5v0_sys_s5>;
+	};
+
+	vcc_1v1_nldo_s3: regulator-vcc-1v1-nldo-s3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_1v1_nldo_s3";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		vin-supply = <&vcc5v0_sys_s5>;
+	};
+
+	vcc3v3_rtc_s5: regulator-vcc3v3-rtc-s5 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_rtc_s5";
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&vcc5v0_sys_s5>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		io_led: io-led {
+			gpios = <&gpio3 RK_PD5 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "heartbeat";
+			default-state = "on";
+			pinctrl-names = "default";
+			pinctrl-0 = <&io_led_pin>;
+		};
+	};
+};
+
+/*
+ * NOTES:
+ * - 丢弃 fan0 (pwm-fan) 及 &pwm2_8ch_3 / &pwm0_2ch_0：6.12 rk3576.dtsi 无任何 pwm 控制器节点
+ *   （仅有 rk3576-pinctrl.dtsi 中的 pwm* pinmux 组），iStoreOS rk3576 dtsi overlay 亦无 pwm。
+ *   依据：grep -nE '^\s*pwm[0-9]+:|pwm@' rk3576.dtsi → NONE。需另行补 pwm 控制器 patch 后才能启用风扇。
+ *   受此影响：G5 的 littlecore_thermal 冷却映射不得引用 &fan0（fan0 label 不存在）。
+ * - 丢弃 drm_logo / drm_cubic_lut（vendor logo 保留内存），未写入 reserved-memory。
+ * - 丢弃 ramoops 的 boot-log-size / boot-log-count：非 6.12 上游 ramoops 绑定属性
+ *   （reserved-memory/ramoops.yaml 只支持 record/console/ftrace/pmsg-size），
+ *   6.12 内核 fs/pstore 与 iStoreOS patches 均无对应解析代码。其余尺寸/地址保留 6.1 原值。
+ * - 未写入 iStoreOS 的 rk3576-ramoops.dtsi：其地址 0x40118000 与 6.1 的 0x40110000 不同，
+ *   本片段沿用 6.1 原板地址。最终 dts 不要再 include rk3576-ramoops.dtsi，否则会出现两个 ramoops 节点。
+ * - /delete-node/ chosen;：6.12 基座 rk3576.dtsi 本身没有 chosen 节点（grep 确认），此处为防御性删除，
+ *   对当前基座是 no-op。若最终 dts 需要串口 console，建议另加
+ *   chosen { stdout-path = "serial0:1500000n8"; };（参考 rk3576-nanopi-r76s.dts:33-35）。
+ * - 调试串口改为 6.12 标准写法：chosen{stdout-path="serial0:1500000n8"} + 使能 &uart0
+ *   （见 p5）；丢弃 vendor 的 fiq-debugger（6.12 主线无 rockchip,fiq-debugger 驱动）。
+ * - 未验证：wireless_bluetooth (bluetooth-platdata) / wireless_wlan (wlan-platdata)
+ *   为 Rockchip vendor compatible；本项目不使用 WiFi/BT，节点保留但不依赖其 probe。
+ * - 未验证：6.1 源无 aliases；本片段 mmc0/1/2 与 led-* 按 rk3576-nanopi-r76s.dts:22-31 的 6.12
+ *   惯例补齐，mmc 角色假设为 sdhci=eMMC / sdmmc=SD / sdio=WiFi（与简报硬件描述一致），实际编号需上机确认。
+ * - 交叉片段依赖（本片段只引用、不定义，避免与 G4/G5 重复 label）：
+ *     &pcie_3v3_en、&usb_otg0_pwren        → G4 (04-usb-pcie.dtsi)
+ *     &io_led_pin、&wifi_poweren_gpio、
+ *     &wifi_host_wake_irq、&uart7_gpios    → G5 (05-display-thermal-misc.dtsi)
+ *   最终合并前若对应 fragment 未提供这些 pinctrl label，会 dtc 报 undefined label。
+ * - 保留 6.1 原值：所有 regulator 的电压/上游 vin、GPIO 引脚与极性；仅将节点名改为 6.12 惯用的
+ *   regulator-* 前缀、enable gpio 属性由 gpio 改为 gpios（二者在 6.12 fixed-regulator binding 均合法）。
+ */

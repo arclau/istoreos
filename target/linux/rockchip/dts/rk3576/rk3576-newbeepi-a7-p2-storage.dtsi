@@ -1,0 +1,83 @@
+/* G2 — 存储 (sdhci / sdmmc / sdio / ufshc)  6.1 → 6.12 迁移
+ *
+ * 已确认：
+ *  - label 均存在：&sdhci/&sdmmc/&sdio/&ufshc
+ *    (6.12 rk3576.dtsi:1894 / 1862 / 1878 / 1826)
+ *  - pinctrl：sdmmc0_clk/cmd/det/bus4/pwren 与 sdmmc1m1_bus4/clk/cmd
+ *    均在 6.12 rk3576-pinctrl.dtsi:3836-3940，无需在本片段重定义
+ *  - vccio_sd_s0 由 iStoreOS rk3576-rk806.dtsi:304 提供
+ *  - UFS 供电属性名 vcc-supply/vccq-supply/vccq2-supply 在 6.12 合法
+ *    (linux-6.12.112 Documentation/devicetree/bindings/ufs/ufs-common.yaml:58-66)
+ *  - &ufshc reset-gpios 已用 gpios 语法（6.12 rk3576.dtsi:1846 亦如此）
+ */
+
+&sdhci {
+	bus-width = <8>;
+	no-sdio;
+	no-sd;
+	non-removable;
+	max-frequency = <200000000>;
+	/* DShanPI A1 / R76S 经验：RK3576 eMMC HS200 稳定，HS400 不稳 */
+	mmc-hs200-1_8v;
+	/* 同 DShanPI A1：关闭 CQE，提升 eMMC 稳定性（代价是少量性能） */
+	/delete-property/ supports-cqe;
+	full-pwr-cycle-in-suspend;
+	status = "okay";
+};
+
+&sdmmc {
+	max-frequency = <200000000>;
+	pinctrl-0 = <&sdmmc0_clk &sdmmc0_cmd &sdmmc0_det &sdmmc0_bus4 &sdmmc0_pwren>;
+	pinctrl-names = "default";
+	no-sdio;
+	no-mmc;
+	bus-width = <4>;
+	cap-sd-highspeed;
+	disable-wp;
+	sd-uhs-sdr104;
+	vqmmc-supply = <&vccio_sd_s0>;
+	vmmc-supply = <&vcc_3v3_s0>;
+	status = "okay";
+};
+
+&sdio {
+	max-frequency = <25000000>;
+	no-sd;
+	no-mmc;
+	bus-width = <4>;
+	disable-wp;
+	cap-sd-highspeed;
+	cap-sdio-irq;
+	keep-power-in-suspend;
+	mmc-pwrseq = <&sdio_pwrseq>;
+	non-removable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&sdmmc1m1_bus4 &sdmmc1m1_clk &sdmmc1m1_cmd>;
+	vmmc-supply = <&vcc_3v3_s0>;
+	vqmmc-supply = <&vcc_3v3_s0>;
+	status = "okay";
+};
+
+&ufshc {
+	vcc-supply = <&vcc_ufs_s0>;
+	vccq-supply = <&vcc1v2_ufs_vccq_s0>;
+	vccq2-supply = <&vcc1v8_ufs_vccq2_s0>;
+	reset-gpios = <&gpio4 RK_PD0 GPIO_ACTIVE_HIGH>;
+	/* UFS 芯片未焊, 保持关闭; 焊接后改回 okay */
+	status = "disabled";
+};
+
+/*
+ * NOTES:
+ * - &ufs → &ufshc：6.12 基座 label 为 ufshc（rk3576.dtsi:1826）。
+ * - 丢弃 &sdio 的 `supports-sdio`：6.1 vendor-only 属性，6.12 主线 mmc binding
+ *   (linux-6.12.112 .../bindings/mmc/mmc-controller.yaml) 无该属性，同 SoC
+ *   6.12 dts 也无人使用；no-sd/no-mmc/non-removable 已表达 SDIO-only 语义。
+ * - 未验证：&ufshc reset-gpios 极性。6.1 板级写 ACTIVE_HIGH，6.12 基座
+ *   rk3576.dtsi:1846 默认 ACTIVE_LOW。此处保留 6.1 板级值 ACTIVE_HIGH；
+ *   UFS 当前 disabled（芯片未焊），无运行时影响，焊上后需实测确认极性。
+ * - 未验证：ref/6.12-kernel 的 Documentation/bindings 不完整（仅 clock/rng），
+ *   UFS 供电属性名改以 linux-6.12.112 完整 binding 核对。
+ * - 6.1 的 vmmc/vqmmc 用板级 vcc_3v3_s0（G1 定义），与 r76s 用的 PMIC
+ *   vcc_3v3_s3 不同，按 6.1 原值保留。
+ */

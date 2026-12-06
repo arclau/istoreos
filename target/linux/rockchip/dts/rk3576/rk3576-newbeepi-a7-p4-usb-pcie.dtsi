@@ -1,0 +1,131 @@
+/* G4 — USB / PCIe / ComboPhy  6.1→6.12 迁移
+ * 源：ref/dts-6.1-newbeepi-a7/rk3576-newbeepi-a7.dts
+ *   combphy0_ps/combphy1_psu  : 302-308
+ *   u2phy1/u2phy1_otg         : 507-514
+ *   usb_drd0/1_dwc3           : 516-523
+ *   u2phy0/u2phy0_otg         : 669-675
+ *   usbdp_phy(+_u3)           : 677-683
+ *   pcie0                     : 737-752
+ *   pcie1                     : 791-807
+ *   板级 pinctrl              : 418-423 (usb), 459-476 (pcie)
+ * 已确认（6.12 基座）：
+ *   combphy0_ps : rk3576.dtsi:2615  combphy1_psu : rk3576.dtsi:2633
+ *   usbdp_phy   : rk3576.dtsi:2651  （无 usbdp_phy_u3 子 label）
+ *   pcie0       : rk3576.dtsi:681   pcie1 : rk3576.dtsi:735
+ *   u2phy0/_otg : rk3576.dtsi:917/930  u2phy1/_otg : rk3576.dtsi:940/953
+ *   usb_drd0/1  : rk3576.dtsi:789/814
+ *   pcie1m1_pins 沿用基座 rk3576-pinctrl.dtsi:2204（<1 RK_PB4 12 pull_up>）
+ *   板级 pcie0_perstn/pcie1_perstn/pcie_3v3_en/usb_otg0_pwren 在 6.12 均不存在，
+ *   按 6.1 pins 原值在本片段新增；组名 usb/pcie 基座未占用（基座为 pcie0/pcie1）。
+ * 未验证：
+ *   binding yaml 未核对（ref 树 Documentation/devicetree/bindings 被裁剪，仅存 clock/rng）；
+ *   属性沿用 6.1 + 同 SoC 上游 rk3576-nanopi-r76s.dts 写法。
+ */
+
+&combphy0_ps {
+	status = "okay";
+};
+
+&combphy1_psu {
+	status = "okay";
+};
+
+&pcie0 {
+	/*
+	 * DW root port 固定 secondary=1/subordinate=0xff，
+	 * rk3576.dtsi bus-range=<0x0 0xf> 装不下 [01-ff]。
+	 */
+	bus-range = <0x0 0xff>;
+	/* 去掉 "rockchip,rk3568-pcie" fallback，避免通用 dw-pcie 驱动也匹配 */
+	compatible = "rockchip,rk3576-pcie";
+	reset-gpios = <&gpio1 RK_PB7 GPIO_ACTIVE_HIGH>;
+	vpcie3v3-supply = <&vcc3v3_pcie>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pcie0_perstn>;
+	status = "okay";
+};
+
+&pcie1 {
+	/* 基座两个控制器均 linux,pci-domain=<0>，给 pcie1 独立 domain 并放开 bus-range */
+	linux,pci-domain = <1>;
+	bus-range = <0x0 0xff>;
+	/* 同 pcie0：去掉 "rockchip,rk3568-pcie" fallback */
+	compatible = "rockchip,rk3576-pcie";
+	max-link-speed = <2>;
+	reset-gpios = <&gpio0 RK_PC0 GPIO_ACTIVE_HIGH>;
+	vpcie3v3-supply = <&vcc3v3_pcie>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pcie1_perstn &pcie1m1_pins>;
+	status = "okay";
+};
+
+&u2phy0 {
+	status = "okay";
+};
+
+&u2phy0_otg {
+	status = "okay";
+};
+
+/* OTG1 与 PCIE1 共用 combphy1（二选一）：整条 OTG1 链关闭，combphy1 留给 pcie1 */
+&u2phy1 {
+	status = "disabled";
+};
+
+&u2phy1_otg {
+	status = "disabled";
+};
+
+&usbdp_phy {
+	status = "okay";
+};
+
+&usb_drd0_dwc3 {
+	dr_mode = "host";
+	status = "okay";
+};
+
+&usb_drd1_dwc3 {
+	status = "disabled";
+};
+
+&pinctrl {
+	usb {
+		usb_otg0_pwren: usb-otg0-pwren {
+			rockchip,pins = <1 RK_PC1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	/*
+	 * 单独开 pcie 组，不并入基座 pcie0/pcie1 组
+	 * （基座 rk3576-pinctrl.dtsi:2158/2195 为 clkreq 各 mux + buttonrst）。
+	 * pcie1m1_pins 直接复用基座 rk3576-pinctrl.dtsi:2204。
+	 */
+	pcie {
+		pcie_3v3_en: pcie-3v3-en {
+			rockchip,pins = <4 RK_PA1 RK_FUNC_GPIO &pcfg_pull_down>;
+		};
+
+		pcie0_perstn: pcie0-perstn {
+			rockchip,pins = <1 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		pcie1_perstn: pcie1-perstn {
+			rockchip,pins = <0 RK_PC0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};
+
+/*
+ * NOTES:
+ * - 丢弃 &usbdp_phy_u3：6.12 无此子 label（rk3576.dtsi:2651 仅有 usbdp_phy），
+ *   只保留 &usbdp_phy { status = "okay"; }（同 r76s:841）。
+ * - pcie1m1_pins 未在本片段重定义：6.12 基座已有同名 label
+ *   （rk3576-pinctrl.dtsi:2204），直接引用（pcie1 pinctrl-0）。
+ * - vcc3v3_pcie 引用由 G1（01-power-chassis.dtsi）定义，本片段不自建；
+ *   usb_otg0_pwren 由本片段定义，G1 的 vcc5v0_host 引用之。
+ * - 保留项：dr_mode / reset-gpios / vpcie3v3-supply / bus-range /
+ *   linux,pci-domain / compatible="rockchip,rk3576-pcie" / max-link-speed 均为 6.1 原值。
+ * - 未验证：reset-gpios 极性（ACTIVE_HIGH，与 6.1 及 r76s 一致）及 binding yaml
+ *   版本差异（ref 树 binding 目录被裁剪，无法本地 dtbs_check 核对）。
+ */

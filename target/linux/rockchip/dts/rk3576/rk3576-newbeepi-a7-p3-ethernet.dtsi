@@ -1,0 +1,160 @@
+/* G3 — 以太网 (gmac0/gmac1 + mdio0/mdio1 PHY)  6.1 → 6.12 迁移
+ * 源：ref/dts-6.1-newbeepi-a7/rk3576-newbeepi-a7.dts
+ *   gmac0      : 310-332
+ *   gmac1      : 334-357
+ *   mdio0/PHY0 : 377-399
+ *   mdio1/PHY1 : 401-416
+ *   板级 pinctrl: 447-457 (gmac0_int_pin / gmac1_int_pin)
+ *
+ * 已确认（6.12 基座 / binding）：
+ *  - &gmac0/&gmac1/&mdio0/&mdio1 均存在：rk3576.dtsi:1702 / 1749 / 1726 / 1773
+ *  - eth0m0_*（miim/tx_bus2/rx_bus2/rgmii_clk/rgmii_bus）：
+ *      rk3576-pinctrl.dtsi:640/660/649/671/680，直接引用，无需重定义
+ *  - eth1m0_*（miim/tx_bus2/rx_bus2/rgmii_clk/rgmii_bus）：
+ *      rk3576-pinctrl.dtsi:786/806/795/817/826，直接引用，无需重定义
+ *  - clock_in_out / tx_delay / rx_delay / phy-mode 仍是合法 6.12 属性：
+ *      linux-6.12.112 .../bindings/net/rockchip-dwmac.yaml:77/96/103
+ *  - snps,clk-csr 合法：.../bindings/net/snps,dwmac.yaml:511
+ *  - PHY reset 现代写法（同 SoC 参考 rk3576-rock-4d.dts:688-700）：
+ *      PHY 节点用 reset-gpios + reset-assert-us/reset-deassert-us
+ *      （.../bindings/net/ethernet-phy.yaml:182-195）
+ *  - snps,reset-gpio / snps,reset-active-low / snps,reset-delays-us 在 6.12
+ *      已 deprecated（.../bindings/net/snps,dwmac.yaml:414-427），故搬移到 PHY。
+ *  - PHY 中断(interrupt-parent=<&gpio0>, interrupts=<RK_PCn IRQ_TYPE_LEVEL_LOW>)
+ *      为标准 ethernet-phy 写法；RK_PC* 来自 rockchip.h，IRQ_TYPE_* 来自 irq.h
+ *      （rk3576.dtsi 顶部已 include gpio/irq/pinctrl 头）。
+ */
+
+&gmac0 {
+	/* Use rgmii-rxid mode to disable rx delay inside Soc */
+	phy-mode = "rgmii-rxid";
+	clock_in_out = "output";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&eth0m0_miim
+		     &eth0m0_tx_bus2
+		     &eth0m0_rx_bus2
+		     &eth0m0_rgmii_clk
+		     &eth0m0_rgmii_bus>;
+
+	tx_delay = <0x1b>;
+	/* rx_delay = <0x3f>; */
+
+	phy-handle = <&rgmii_phy0>;
+	status = "okay";
+};
+
+&gmac1 {
+	/* Use rgmii-rxid mode to disable rx delay inside Soc */
+	phy-mode = "rgmii-rxid";
+	clock_in_out = "output";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&eth1m0_miim
+		     &eth1m0_tx_bus2
+		     &eth1m0_rx_bus2
+		     &eth1m0_rgmii_clk
+		     &eth1m0_rgmii_bus>;
+
+	tx_delay = <0x1a>;
+	/* rx_delay = <0x3f>; */
+	snps,clk-csr = <0x1>;
+
+	phy-handle = <&rgmii_phy1>;
+	status = "okay";
+};
+
+&mdio0 {
+	rgmii_phy0: phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0x0>;
+		interrupt-parent = <&gpio0>;
+		interrupts = <RK_PC6 IRQ_TYPE_LEVEL_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&gmac0_int_pin>;
+		/* 原 6.1 gmac0: snps,reset-gpio=<&gpio0 RK_PC2>, delays=<0 20000 100000>
+		 * → 6.12 改到 PHY 节点：assert=20ms, deassert=100ms（pre-delay 0 为默认） */
+		reset-gpios = <&gpio0 RK_PC2 GPIO_ACTIVE_LOW>;
+		reset-assert-us = <20000>;
+		reset-deassert-us = <100000>;
+		/*
+		 * PHY LED: green = LED1 (link on), yellow = LED0/LED2
+		 * (off when idle, blink on traffic).  The values come from
+		 * measurements on this board model and still need to be
+		 * confirmed on the actual unit; they are board data, not
+		 * driver defaults.  Blink is fixed at 4Hz here (0x0006);
+		 * use 0x000a for 8Hz or 0x000e for 16Hz.
+		 */
+		motorcomm,led-general-cfg = <0xe000>;
+		motorcomm,led0-cfg = <0x1660>;
+		motorcomm,led1-cfg = <0x1060>;
+		motorcomm,led2-cfg = <0x1660>;
+		motorcomm,led-blink-cfg = <0x0006>;
+	};
+};
+
+&mdio1 {
+	rgmii_phy1: phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0x0>;
+		interrupt-parent = <&gpio0>;
+		interrupts = <RK_PC7 IRQ_TYPE_LEVEL_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&gmac1_int_pin>;
+		/* 原 6.1 gmac1: snps,reset-gpio=<&gpio0 RK_PC5>, delays=<0 20000 100000>
+		 * → 6.12 改到 PHY 节点：assert=20ms, deassert=100ms（pre-delay 0 为默认） */
+		reset-gpios = <&gpio0 RK_PC5 GPIO_ACTIVE_LOW>;
+		reset-assert-us = <20000>;
+		reset-deassert-us = <100000>;
+		/* same LED wiring as gmac0 */
+		motorcomm,led-general-cfg = <0xe000>;
+		motorcomm,led0-cfg = <0x1660>;
+		motorcomm,led1-cfg = <0x1060>;
+		motorcomm,led2-cfg = <0x1660>;
+		motorcomm,led-blink-cfg = <0x0006>;
+	};
+};
+
+&pinctrl {
+	gmac0 {
+		gmac0_int_pin: gmac0-int-pin {
+			rockchip,pins = <0 RK_PC6 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	gmac1 {
+		gmac1_int_pin: gmac1-int-pin {
+			rockchip,pins = <0 RK_PC7 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+};
+
+/*
+ * NOTES:
+ * - reset 属性调整（核心差异）：
+ *   6.1 把 PHY reset 放在 gmac 节点上的 vendor 三元组
+ *   `snps,reset-gpio` / `snps,reset-active-low` / `snps,reset-delays-us`，
+ *   6.12 binding 已将其标为 deprecated（snps,dwmac.yaml:414-427）。
+ *   依同 SoC 上游参考 rk3576-rock-4d.dts:688-700 的现行写法，改为在 PHY
+ *   节点使用标准 `reset-gpios` + `reset-assert-us`/`reset-deassert-us`。
+ *   延迟映射：6.1 <0 20000 100000> → pre(0) 为默认不写，assert=20000，
+ *   deassert=100000；reset GPIO（gmac0=gpio0 RK_PC2，gmac1=gpio0 RK_PC5）
+ *   与极性 ACTIVE_LOW 均沿用 6.1 原值。
+ * - 保留项（6.1 原值）：phy-mode="rgmii-rxid"、clock_in_out="output"、
+ *   tx_delay(0x1b/0x1a)、snps,clk-csr(gmac1=0x1)、phy-handle、PHY 中断
+ *   GPIO（RK_PC6/RK_PC7，LEVEL_LOW）、两 PHY 的 motorcomm,led-* 5 项。
+ * - 丢弃：gmac 节点上的 snps,reset-gpio / snps,reset-active-low /
+ *   snps,reset-delays-us（原因见上，已迁至 PHY 节点，不是简单删除）。
+ * - 板级 gmac0_int_pin/gmac1_int_pin：6.12 基座无同名 label（已 grep 确认），
+ *   按 6.1 pins 原值在本片段 gmac0/gmac1 组下新增；组名 gmac0/gmac1 基座未占用。
+ * - 未验证：motorcomm,led-general-cfg/led0-cfg/led1-cfg/led2-cfg/led-blink-cfg
+ *   在 6.12 主线 binding（motorcomm,yt8xxx.yaml）与驱动
+ *   linux-6.12.112/drivers/net/phy/motorcomm.c 中均未找到，属 Rockchip 6.1
+ *   vendor 扩展属性。按任务/BRIEF 要求作为板级数据保留；若 iStoreOS 6.12 内核
+ *   未带 motorcomm LED 补丁，这些属性会被静默忽略（不影响链路），
+ *   dtbs_check 可能报 undocumented，需据 iStoreOS 实际内核补丁复核。
+ * - 未验证：eth0m0/eth1m0 pinctrl 仅确认 label 存在于 6.12 基座，
+ *   pin 复用与板级实际走线一致性以 6.1 原值为准（本片段未改动 pin 值）。
+ * - 未验证：ref/6.12-kernel 的 Documentation/devicetree/bindings 被裁剪
+ *   （仅 clock/rng），binding 以 linux-6.12.112 完整树核对。
+ */

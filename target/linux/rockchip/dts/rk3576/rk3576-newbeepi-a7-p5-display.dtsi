@@ -1,0 +1,214 @@
+/* G5 — 显示 / 热 / 杂项  6.1→6.12 迁移
+ * 源：ref/dts-6.1-newbeepi-a7/rk3576-newbeepi-a7.dts
+ *   hdmi_sound 自定义节点      : 218-225
+ *   uart7/uart4/i2c5           : 332-347
+ *   cpu_l0/cpu_b0              : 525-530
+ *   crypto                     : 532-534
+ *   vp2 时钟                   : 664-667
+ *   display_subsystem/hdmi/... : 685-729
+ *   saradc/tsadc               : 620-624 / 665-667
+ *   little_core_thermal        : 755-783
+ *   板级 pinctrl               : 418-423(usb) 424-436(leds/wifi/bt)
+ *
+ * 已确认（6.12 基座 rk3576.dtsi，行号为 ref/6.12-kernel 版本）：
+ *   display_subsystem : 403（ports=<&vop_out>，无需覆盖）
+ *   hdmi_sound        : 423（simple-audio-card，替代 6.1 自定义 rockchip,hdmi）
+ *   vop/vop_mmu       : 1292/1346   vp0/vp2 : 1326/1338
+ *   sai6              : 1374   hdmi : 1420  hdmi_in/hdmi_out : 1451/1455
+ *   hdptxphy          : 2673   （6.1 的 hdptxphy_hdmi 已改名为 hdptxphy）
+ *   littlecore_thermal: 579（trip 名 littlecore_alert/littlecore_crit : 585/591）
+ *   saradc : 2495   tsadc : 2507   i2c5 : 2212   uart4 : 2405   uart7 : 2450
+ *   cpu_l0 : 109    cpu_b0 : 158   rng : 1929（patch.dtsi:48 已置 okay）
+ *   vdpp 由 iStoreOS rk3576-vpu.dtsi:152 提供（经 rk3576-ip.dtsi 引入）
+ *   crypto 由 iStoreOS rk3576-patch.dtsi:14 提供（:42 已置 okay）
+ *   pinctrl 基础组：uart0m0_xfer 4520 / uart4m1_xfer 4766 /
+ *     uart7m0_xfer 4944 / uart7m0_ctsn 4953 / i2c5m3_xfer 1818（均在 rk3576-pinctrl.dtsi）
+ *   pcfg_pull_* 由 rk3576-pinctrl.dtsi:7 引入的 rockchip-pinconf.dtsi 提供
+ *
+ * 未验证：
+ *   ref/6.12-kernel 的 dt-bindings 被裁剪，vop2/hdmi binding 以
+ *   linux-6.12.112/Documentation 核对；DCLK_VP2_SRC/PLL_VPLL 宏取自
+ *   linux-6.12.112/include/dt-bindings/clock/rockchip,rk3576-cru.h:408/18。
+ */
+
+/ {
+	/*
+	 * 6.1 源无显式 connector（靠 &route_hdmi），6.12 用 endpoint 图，
+	 * 按 rk3576-nanopi-r76s.dts:75-86 补 hdmi-con。板级无 HDMI 5V
+	 * regulator（6.1 未定义），故省略 hdmi-pwr-supply。
+	 */
+	hdmi-con {
+		compatible = "hdmi-connector";
+		type = "a";
+
+		port {
+			hdmi_con_in: endpoint {
+				remote-endpoint = <&hdmi_out_con>;
+			};
+		};
+	};
+};
+
+/* ---- display chain（endpoint 严格照 rk3576-nanopi-r76s.dts:246-267,859-864） ---- */
+&hdmi {
+	status = "okay";
+};
+
+&hdmi_in {
+	hdmi_in_vp0: endpoint {
+		remote-endpoint = <&vp0_out_hdmi>;
+	};
+};
+
+&hdmi_out {
+	hdmi_out_con: endpoint {
+		remote-endpoint = <&hdmi_con_in>;
+	};
+};
+
+&hdptxphy {
+	status = "okay";
+};
+
+&hdmi_sound {
+	status = "okay";
+};
+
+&sai6 {
+	status = "okay";
+};
+
+&vop {
+	status = "okay";
+};
+
+&vop_mmu {
+	status = "okay";
+};
+
+&vp0 {
+	vp0_out_hdmi: endpoint@ROCKCHIP_VOP2_EP_HDMI0 {
+		reg = <ROCKCHIP_VOP2_EP_HDMI0>;
+		remote-endpoint = <&hdmi_in_vp0>;
+	};
+};
+
+&vp2 {
+	assigned-clocks = <&cru DCLK_VP2_SRC>;
+	assigned-clock-parents = <&cru PLL_VPLL>;
+};
+
+&vdpp {
+	status = "okay";
+};
+
+/* ---- thermal ----
+ * 6.1 用 vendor trip &target(60C)/&threshold(40C) + fan0 cooling-map；
+ * 6.12 无 temp 覆盖写法、且 fan/PWM 已在基座缺失被丢弃（见 NOTES），
+ * 这里保留基座 6.12 trip（littlecore_alert 85C / littlecore_crit 115C）
+ * 与 CPU cooling-map，仅继承 6.1 的 sustainable-power。
+ */
+&littlecore_thermal {
+	sustainable-power = <5000>; /* milliwatts */
+};
+
+/* ---- 杂项外设 ---- */
+&saradc {
+	status = "okay";
+	vref-supply = <&vcca_1v8_s0>;
+};
+
+&tsadc {
+	status = "okay";
+};
+
+/* ---- 调试串口 console（serial0 = uart0 m0，1500000n8）---- */
+&uart0 {
+	status = "okay";
+};
+
+&uart4 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart4m1_xfer>;
+};
+
+&uart7 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart7m0_xfer &uart7m0_ctsn>;
+};
+
+&i2c5 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c5m3_xfer>;
+};
+
+&cpu_l0 {
+	cpu-supply = <&vdd_cpu_lit_s0>;
+};
+
+&cpu_b0 {
+	cpu-supply = <&vdd_cpu_big_s0>;
+};
+
+&crypto {
+	status = "okay";
+};
+
+&rng {
+	status = "okay";
+};
+
+/* ---- 板级 pinctrl（uart/i2c 用基座组，无需在此定义） ---- */
+&pinctrl {
+	leds {
+		io_led_pin: io-led-pin {
+			rockchip,pins = <3 RK_PD5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	wifi {
+		wifi_poweren_gpio: wifi-poweren-gpio {
+			rockchip,pins = <4 RK_PB0 RK_FUNC_GPIO &pcfg_pull_down>;
+		};
+
+		wifi_host_wake_irq: wifi-host-wake-irq {
+			rockchip,pins = <2 RK_PD6 RK_FUNC_GPIO &pcfg_pull_down>;
+		};
+	};
+
+	wireless_bluetooth {
+		uart7_gpios: uart7-gpios {
+			rockchip,pins = <2 RK_PB5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};
+
+/*
+ * NOTES:
+ * - display 连接：&hdmi_in { hdmi_in_vp0 } ←→ &vp0 { vp0_out_hdmi }
+ *   （endpoint@ROCKCHIP_VOP2_EP_HDMI0），&hdmi_out { hdmi_out_con } ←→
+ *   hdmi_con_in，完全照 rk3576-nanopi-r76s.dts。6.1 的
+ *   &hdmi_in_vp0 / &route_hdmi / &vp0_out_hdmi 在 6.12 均无对应 label，故改 endpoint。
+ * - 丢弃 &display_subsystem 覆盖：6.1 的 clocks=<&hdptxphy_hdmi>/
+ *   memory-region=<&drm_logo>,<&drm_cubic_lut> 属 vendor logo，6.12 基座已自洽
+ *   （rk3576.dtsi:403 ports=<&vop_out>，vop clocks 已含 &hdptxphy）。
+ * - 丢弃 drm_logo / drm_cubic_lut reserved-memory：vendor logo，无 6.12 binding。
+ * - 丢弃 &hdmi 的 rockchip,sda-falling-delay-ns：6.12/6.18 内核与 binding 均无此属性。
+ * - 丢弃 &vop 的 vop-supply=<&vdd_logic_s0>：rockchip-vop2.yaml 无 vop-supply，
+ *   6.12 用 power-domains，r76s 亦未设。
+ * - 丢弃 6.1 trip &target(60C)/&threshold(40C) 及 little_core_thermal 的
+ *   fan0 cooling-map(map3/map4)：6.12 无 target/threshold trip；fan0 依赖
+ *   pwm2_8ch_3，6.12 基座无 PWM 节点（另见 §3），故整体丢弃。如后续补 PWM
+ *   patch，再按 littlecore_alert 重建到 fan0 的 cooling-map。
+ * - 丢弃 &dfi / &dmc / &rockchip_suspend：6.12 基座无对应 label。
+ * - uart pinctrl：uart0m0_xfer/uart4m1_xfer/uart7m0_xfer/uart7m0_ctsn 在
+ *   rk3576-pinctrl.dtsi 均存在，直接沿用；i2c5m3_xfer 亦存在。
+ * - 新增板级组 io_led_pin / wifi_poweren_gpio / wifi_host_wake_irq /
+ *   uart7_gpios：6.12 基座无，按 6.1 原始 pins 定义（供 G1 的
+ *   leds/sdio_pwrseq/wireless_bluetooth 引用）。
+ * - 未验证：&crypto/&rng 已由 rk3576-patch.dtsi 置 okay，本处重复 status 为幂等；
+ *   实际 probe / HDMI 显示 / thermal 行为需上机 dmesg 与显示实测确认。
+ */
