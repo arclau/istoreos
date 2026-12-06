@@ -421,6 +421,7 @@ board_set_iface_smp_affinity() {
 	friendlyarm,nanopi-r4se|\
 	friendlyarm,nanopi-r4s|\
 	friendlyarm,nanopi-r4s-enterprise|\
+	rockchip,rk3576-newbeepi-a7|\
 	friendlyarm,nanopi-r76s|\
 	radxa,rock-5-itx|\
 	radxa,rock-5t)

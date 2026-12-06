@@ -96,6 +96,10 @@ rockchip_setup_interfaces()
 		ucidef_add_switch "switch0" \
 			"3:wan:0" "2:lan:1" "1:lan:2" "0:lan:3" "6t@eth0"
 		;;
+	rockchip,rk3576-newbeepi-a7)
+		# 双千兆；lan=eth1 / wan=eth0（与 R76S 同习惯，实机口序如相反可对调）
+		ucidef_set_interfaces_lan_wan 'eth1' 'eth0'
+		;;
 	*)
 		ucidef_set_interface_lan 'eth0' 'dhcp'
 		;;
